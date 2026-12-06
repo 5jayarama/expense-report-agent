@@ -20,10 +20,7 @@ The AI agent in use is Claude Haiku, running on AWS Bedrock. Haiku is fast and c
 
 ## Files
 
-* `rules.py`: the expense rules and the four categories
-* `ai_review.py`: the AI review for unusual items
-* `approvals.py`: manager decisions
-* `agent.py`: the chat agent and the demo data
+* `agent.py`: the agent, the expense rules, and the demo data
 * `app.py`: the web page
 * `test_agent.py`: automated tests
 * `Dockerfile`, `fly.toml`: hosting on Fly.io

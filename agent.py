@@ -48,9 +48,9 @@ CREATE TABLE IF NOT EXISTS line_items (
 """
 
 EMPLOYEES = [
-    ("e100", "Bob Manager", "Engineering Manager", None),
-    ("e101", "Sally Engineer", "Software Engineer", "e100"),
-    ("e102", "John Engineer", "Software Engineer", "e100"),
+    ("e100", "Bob", "Engineering Manager", None),
+    ("e101", "Sally", "Software Engineer", "e100"),
+    ("e102", "John", "Software Engineer", "e100"),
 ]
 
 
@@ -248,6 +248,16 @@ def do_submit(agent, report_id, note):
     return "sent to manager"
 
 
+def report_name(agent, report_id):
+    row = agent.db.execute("SELECT title FROM reports WHERE id = ?", (report_id,)).fetchone()
+    return f"\"{row['title']}\"" if row else report_id
+
+
+def item_name(agent, line_id):
+    row = agent.db.execute("SELECT merchant, amount_cents FROM line_items WHERE id = ?", (line_id,)).fetchone()
+    return f"{row['merchant']} ({usd(row['amount_cents'])})" if row else f"line {line_id}"
+
+
 def _today():
     return date.today()
 
@@ -279,7 +289,7 @@ WRITE_TOOLS = {
         "Create a new draft report. Purpose should say what the trip or event was and its dates.",
         schema(["title", "purpose"], title={"type": "string", "maxLength": 80},
                purpose={"type": "string", "maxLength": 300}),
-        check_create, do_create, lambda a: f"Create report \"{a['title']}\""),
+        check_create, do_create, lambda agent, a: f"Create report \"{a['title']}\""),
     "add_line_item": (
         "Add an expense to one of the employee's reports. Ask the employee for anything missing; never guess "
         "the amount, date or whether there is a receipt.",
@@ -288,17 +298,19 @@ WRITE_TOOLS = {
                category={"type": "string", "enum": CATEGORIES}, merchant={"type": "string", "maxLength": 100},
                amount_usd={"type": "number"}, has_receipt={"type": "boolean"}, attendees={"type": "integer"}),
         check_add, do_add,
-        lambda a: (f"Add {a['merchant']}, ${a['amount_usd']:,.2f} ({a['category']}, {a['date']}, "
-                   f"{'receipt' if a['has_receipt'] else 'no receipt'}) to {a['report_id']}")),
+        lambda agent, a: (f"Add {a['merchant']}, ${a['amount_usd']:,.2f} ({a['category']}, {a['date']}, "
+                          f"{'receipt' if a['has_receipt'] else 'no receipt'}) to {report_name(agent, a['report_id'])}")),
     "remove_line_item": (
         "Remove an item from one of the employee's reports.",
         schema(["report_id", "line_id"], report_id=REPORT_ID, line_id={"type": "integer"}),
-        check_remove, do_remove, lambda a: f"Remove line {a['line_id']} from {a['report_id']}"),
+        check_remove, do_remove,
+        lambda agent, a: f"Remove {item_name(agent, a['line_id'])} from {report_name(agent, a['report_id'])}"),
     "submit_report": (
         "Submit one of the employee's reports to their manager, with an optional note from the employee.",
         schema(["report_id", "note"], report_id=REPORT_ID, note={"type": "string", "maxLength": 300}),
         check_submit, do_submit,
-        lambda a: f"Submit {a['report_id']}" + (f" (note: {a['note']})" if a["note"].strip() else "")),
+        lambda agent, a: f"Submit {report_name(agent, a['report_id'])} to your manager"
+        + (f" (note: {a['note']})" if a["note"].strip() else "")),
 }
 
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
@@ -415,9 +427,10 @@ class Agent:
                 validate(spec, args)
                 check(self, **args)   # refuse now rather than ask to confirm a bad action
                 action_id = uuid.uuid4().hex[:8]
-                self.pending[action_id] = (name, args, summary(args))
+                text = summary(self, args)
+                self.pending[action_id] = (name, args, text)
                 audit("awaiting_confirmation", user=self.user_id, tool=name, args=args)
-                result = {"status": "pending_confirmation", "summary": summary(args)}
+                result = {"status": "pending_confirmation", "summary": text}
             else:
                 raise ToolError(f"Unknown tool: {name}")
             return {"toolResult": {"toolUseId": use["toolUseId"], "content": [{"json": result}]}}

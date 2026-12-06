@@ -9,6 +9,7 @@ stops calling the AI after DAILY_CAP messages per day.
 
 Run locally: python app.py, then open http://localhost:5000
 """
+import calendar
 import logging
 import os
 import secrets
@@ -116,41 +117,87 @@ def act(action):
 
 @app.get("/")
 def index():
-    example = (date.today() - timedelta(days=10)).strftime("%b %-d")  # last day of the demo trip
+    trip_end = date.today() - timedelta(days=10)  # last day of the demo trip
+    example = f"{calendar.month_abbr[trip_end.month]} {trip_end.day}"  # no strftime: its codes differ on Windows
     return render_template_string(PAGE, employees=EMPLOYEES, example_date=example)
 
 
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Expense Report Agent</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
-  #log { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; height: 380px; overflow-y: auto; background: #fafafa; }
-  .you { text-align: right; margin: .5rem 0; }
-  .bot { white-space: pre-wrap; margin: .5rem 0; }
-  .confirm { background: #fff4d6; border: 1px solid #e8c768; border-radius: 6px; padding: .5rem; margin: .5rem 0; }
-  .card { border: 1px solid #cfd8e3; border-radius: 6px; padding: .5rem; margin: .4rem 0; background: #f4f8fc; }
-  .problem { color: #9a3412; font-size: .9rem; }
+  :root {
+    --bg: #f3ead7; --surface: #fbf6ea; --surface-2: #f7efdc; --border: #e0d2b4;
+    --text: #3a2e22; --muted: #7b6a55; --accent: #8a5a2b; --accent-dark: #6f4620;
+    --approve: #4f7a45; --partial: #3e6b87; --suspicious: #b5761b; --reject: #a2453c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 Georgia, "Iowan Old Style", "Palatino Linotype", serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 2rem 1rem 3rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .3rem; letter-spacing: .2px; }
+  h2 { font-size: 1.2rem; margin: 2rem 0 .6rem; }
+  a { color: var(--accent); }
+  .lead { color: var(--muted); margin: 0 0 1rem; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.2rem; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ol { margin: .6rem 0 0; padding-left: 1.3rem; }
+  details li { margin: .3rem 0; }
   [hidden] { display: none !important; }
-  .title { font-weight: 600; }
-  .item { border-left: 4px solid #9ca3af; padding: .3rem .6rem; margin: .5rem 0; background: #fff; }
-  .item.approve { border-color: #16a34a; } .item.partial { border-color: #2563eb; }
-  .item.suspicious { border-color: #d97706; } .item.reject { border-color: #dc2626; }
-  .label { font-size: .85rem; font-weight: 600; }
-  .item select, .item input, .actions input { display: block; margin-top: .3rem; width: 100%; padding: .3rem; }
-  .actions { margin-top: .5rem; }
-  .intro { color: #444; }
-  .small { color: #777; font-size: .85rem; }
-  form { display: flex; gap: .5rem; margin-top: .75rem; }
-  input { flex: 1; padding: .5rem; }
-  button { padding: .5rem .9rem; margin-left: .3rem; }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1.5rem 0 .8rem; }
+  .bar label { color: var(--muted); }
+  select, input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+                  border-radius: 8px; padding: .45rem .6rem; }
+  select:focus, input:focus { outline: 2px solid #d9b98c; outline-offset: 1px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: .45rem .9rem;
+           border: 1px solid var(--accent); background: var(--accent); color: #fffaf0; }
+  button:hover { background: var(--accent-dark); }
+  button.quiet { background: transparent; color: var(--accent); }
+  button.quiet:hover { background: var(--surface-2); }
+  .counter { color: var(--muted); font-size: .85rem; margin-left: auto; cursor: help; }
+
+  #log { min-height: 220px; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: .6rem; }
+  .msg { max-width: 85%; padding: .6rem .85rem; border-radius: 12px; white-space: pre-wrap; }
+  .you { align-self: flex-end; background: #ead8b6; border-bottom-right-radius: 4px; }
+  .bot { align-self: flex-start; background: #fffaf0; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .welcome { color: var(--muted); text-align: center; margin: auto; max-width: 30rem; }
+  .welcome p { margin: 0 0 .8rem; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+  .chip { background: var(--surface-2); color: var(--accent); border: 1px solid var(--border); border-radius: 999px;
+          padding: .35rem .8rem; font-size: .9rem; }
+  .chip:hover { background: #efe2c6; }
+  .confirm { align-self: flex-start; background: #f6e6c4; border: 1px solid #dfc48f; border-radius: 10px;
+             padding: .6rem .85rem; max-width: 85%; }
+  .confirm .buttons { margin-top: .5rem; display: flex; gap: .5rem; }
+  .thinking { color: var(--muted); font-style: italic; }
+  form { display: flex; gap: .5rem; margin-top: .8rem; }
+  form input { flex: 1; }
+
+  .card { margin-top: .8rem; }
+  .card-title { font-weight: 600; font-size: 1.05rem; }
+  .meta { color: var(--muted); font-size: .9rem; }
+  .item { border-left: 4px solid var(--border); background: #fffaf0; border-radius: 0 8px 8px 0;
+          padding: .55rem .8rem; margin: .7rem 0; }
+  .item.approve { border-color: var(--approve); } .item.partial { border-color: var(--partial); }
+  .item.suspicious { border-color: var(--suspicious); } .item.reject { border-color: var(--reject); }
+  .badge { display: inline-block; font-size: .8rem; font-weight: 600; margin: .15rem 0; }
+  .approve .badge { color: var(--approve); } .partial .badge { color: var(--partial); }
+  .suspicious .badge { color: var(--suspicious); } .reject .badge { color: var(--reject); }
+  .reason { color: var(--muted); font-size: .9rem; }
+  .item select, .item input, .decide input { display: block; width: 100%; margin-top: .4rem; }
+  .decide { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: 1rem; }
+  .decide input { flex: 1; margin: 0; min-width: 12rem; }
+  .warn { color: var(--reject); font-size: .9rem; }
 </style></head>
-<body>
-<h2>Expense Report Agent</h2>
-<p class="intro">An AI agent that reviews employee expense reports. Code checks the company rules; the AI
-  looks for unusual items the rules can't catch. Every report goes to a manager, who makes the final call.
+<body><div class="wrap">
+
+<h1>Expense Report Agent</h1>
+<p class="lead">An AI agent that reviews employee expense reports. Code checks the company rules; the AI looks
+  for unusual items the rules can't catch. Every report goes to a manager, who makes the final call.
   <a href="https://github.com/5jayarama/expense-report-agent">Source code</a></p>
-<details class="intro" open><summary>Try it yourself</summary>
+
+<details class="panel" open><summary>Try it yourself</summary>
 <ol>
   <li>As Sally, type "Check my conference trip report." The agent finds rule problems, such as hotels over
     the price limit and a bar tab, and the AI flags charges that don't fit the trip, like a kayak rental.</li>
@@ -163,18 +210,33 @@ PAGE = """<!doctype html>
   <li>Switch back to Sally and type "Show me John's report." The agent can't see it.</li>
 </ol>
 </details>
-<p>Signed in as
+
+<div class="bar">
+  <label for="user">Signed in as</label>
   <select id="user">{% for e in employees %}<option value="{{ e[0] }}">{{ e[1] }} ({{ e[2] }})</option>{% endfor %}</select>
-  <button id="reset" type="button">Reset demo</button>
-  <span id="remaining" class="small"></span>
-</p>
-<div id="log"></div>
-<form id="form"><input id="msg" placeholder="e.g. Check my conference trip report" autocomplete="off"><button>Send</button></form>
-<h3 id="approvals-title" hidden>Reports waiting for your approval</h3>
+  <button id="reset" type="button" class="quiet">Reset demo</button>
+  <span id="remaining" class="counter"
+        title="To keep costs down, each visitor can send a limited number of messages. Reset demo starts over."></span>
+</div>
+
+<div class="panel">
+  <div id="log"></div>
+  <form id="form"><input id="msg" placeholder="Ask the agent about your expense reports" autocomplete="off">
+    <button>Send</button></form>
+</div>
+
+<h2 id="approvals-title" hidden>Reports waiting for your approval</h2>
 <div id="approvals"></div>
 
+</div>
 <script>
 const log = document.getElementById('log');
+const userSelect = document.getElementById('user');
+const EXAMPLES = {
+  e101: ['Check my conference trip report', 'What are the expense rules?', 'List my reports'],
+  e102: ['List my reports', 'What are the expense rules?'],
+  e100: ["Show me Sally's conference trip report", 'What are the expense rules?'],
+};
 
 function el(tag, cls, text, parent) {
   const e = document.createElement(tag);
@@ -184,8 +246,11 @@ function el(tag, cls, text, parent) {
   return e;
 }
 
-function button(parent, label, onclick) {
-  el('button', '', label, parent).onclick = onclick;
+function button(parent, label, onclick, cls) {
+  const b = el('button', cls || '', label, parent);
+  b.type = 'button';
+  b.onclick = onclick;
+  return b;
 }
 
 async function post(url, body) {
@@ -193,17 +258,39 @@ async function post(url, body) {
   return r.json();
 }
 
-function show(res) {
-  if (res.error) { el('div', 'bot', 'Session expired. Click Reset demo.', log); return; }
-  if (res.reply) el('div', 'bot', res.reply, log);
-  if (res.remaining !== undefined) document.getElementById('remaining').textContent = res.remaining + ' messages left';
+function scrollDown() { log.scrollTop = log.scrollHeight; }
 
-  for (const p of res.pending || []) {
-    const box = el('div', 'confirm', p.summary + ' ', log);
-    button(box, 'Confirm', async () => { box.remove(); show(await post('/confirm', {action_id: p.id})); });
-    button(box, 'Cancel', async () => { box.remove(); show(await post('/cancel', {action_id: p.id})); });
+function clearWelcome() {
+  const w = log.querySelector('.welcome');
+  if (w) w.remove();
+}
+
+function showWelcome() {
+  const name = userSelect.options[userSelect.selectedIndex].text.split(' ')[0];
+  const isManager = userSelect.value === 'e100';
+  const w = el('div', 'welcome', '', log);
+  el('p', '', isManager
+    ? `Hi ${name}. Reports from your team that need a decision are listed below the chat.`
+    : `Hi ${name}. I can check your expense reports, add expenses, fix problems and submit to your manager.`, w);
+  const chips = el('div', 'chips', '', w);
+  for (const text of EXAMPLES[userSelect.value] || []) button(chips, text, () => send(text), 'chip');
+}
+
+function show(res) {
+  if (res.error) { el('div', 'msg bot', 'Your session expired. Click Reset demo to start over.', log); return; }
+  if (res.reply) { clearWelcome(); el('div', 'msg bot', res.reply, log); }
+  if (res.remaining !== undefined) {
+    document.getElementById('remaining').textContent = `${res.remaining} demo messages left`;
   }
-  log.scrollTop = log.scrollHeight;
+  for (const p of res.pending || []) {
+    clearWelcome();
+    const box = el('div', 'confirm', '', log);
+    el('div', '', p.summary, box);
+    const buttons = el('div', 'buttons', '', box);
+    button(buttons, 'Confirm', async () => { box.remove(); show(await post('/confirm', {action_id: p.id})); });
+    button(buttons, 'Cancel', async () => { box.remove(); show(await post('/cancel', {action_id: p.id})); }, 'quiet');
+  }
+  scrollDown();
 
   const list = document.getElementById('approvals');
   list.innerHTML = '';
@@ -214,19 +301,19 @@ function show(res) {
 const CHOICE_TEXT = {full: 'Pay in full', limit: 'Pay up to limit', none: "Don't pay"};
 
 function approvalCard(r) {
-  const card = el('div', 'card');
-  el('div', 'title', `${r.id} ${r.employee}: ${r.title}`, card);
-  el('div', 'small', r.purpose, card);
-  if (r.note) el('div', 'small', `Employee note: "${r.note}"`, card);
-  if (r.ai_review !== 'ok') el('div', 'problem', 'AI review was unavailable. Review every item.', card);
+  const card = el('div', 'panel card');
+  el('div', 'card-title', `${r.id}  ${r.employee}: ${r.title}`, card);
+  el('div', 'meta', r.purpose, card);
+  if (r.note) el('div', 'meta', `Employee note: "${r.note}"`, card);
+  if (r.ai_review !== 'ok') el('div', 'warn', 'The AI review was unavailable. Review every item.', card);
 
   const rows = [];
   for (const it of r.items) {
     const row = el('div', 'item ' + it.recommendation, '', card);
-    el('div', '', `${it.date}  ${it.merchant} (${it.category})  ${it.amount}`, row);
-    el('div', 'label', it.label, row);
-    for (const reason of it.reasons) el('div', 'small', reason, row);
-    if (it.ai_flag) el('div', 'small', 'AI: ' + it.ai_flag, row);
+    el('div', '', `${it.date}  ·  ${it.merchant} (${it.category})  ·  ${it.amount}`, row);
+    el('div', 'badge', it.label, row);
+    for (const reason of it.reasons) el('div', 'reason', reason, row);
+    if (it.ai_flag) el('div', 'reason', 'AI: ' + it.ai_flag, row);
 
     const select = el('select', '', '', row);
     if (it.default === null) el('option', '', 'Decide...', select).value = '';
@@ -238,45 +325,51 @@ function approvalCard(r) {
       if (c === it.default) opt.selected = true;
     }
     const reason = el('input', '', '', row);
-    reason.placeholder = 'Reason (required if you change the recommendation)';
+    reason.placeholder = 'Reason (required when you change the recommendation)';
     reason.hidden = true;
     select.onchange = () => { reason.hidden = select.value === (it.default || select.value); };
     rows.push({it, select, reason});
   }
 
-  const actions = el('div', 'actions', '', card);
-  button(actions, 'Approve', async () => {
+  const decide = el('div', 'decide', '', card);
+  button(decide, 'Approve', async () => {
     const choices = {};
     for (const {it, select, reason} of rows) choices[it.line_id] = {choice: select.value || null, reason: reason.value};
     show(await post('/approve', {report_id: r.id, choices}));
   });
-  const why = el('input', '', '', actions);
+  const why = el('input', '', '', decide);
   why.placeholder = 'Reason to reject';
-  button(actions, 'Reject', async () => show(await post('/reject', {report_id: r.id, reason: why.value})));
+  button(decide, 'Reject', async () => show(await post('/reject', {report_id: r.id, reason: why.value})), 'quiet');
   return card;
+}
+
+async function send(text) {
+  clearWelcome();
+  el('div', 'msg you', text, log);
+  const wait = el('div', 'msg bot thinking', 'Thinking...', log);
+  scrollDown();
+  const res = await post('/chat', {message: text});
+  wait.remove();
+  show(res);
 }
 
 async function login() {
   log.innerHTML = '';
-  show(await post('/login', {user_id: document.getElementById('user').value}));
+  showWelcome();
+  show(await post('/login', {user_id: userSelect.value}));
 }
 
-document.getElementById('user').onchange = login;
+userSelect.onchange = login;
 document.getElementById('reset').onclick = async () => { await post('/reset', {}); login(); };
-login();
-
-document.getElementById('form').onsubmit = async (e) => {
+document.getElementById('form').onsubmit = (e) => {
   e.preventDefault();
   const input = document.getElementById('msg');
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
-  el('div', 'you', text, log);
-  const wait = el('div', 'bot', '...', log);
-  const res = await post('/chat', {message: text});
-  wait.remove();
-  show(res);
+  send(text);
 };
+login();
 </script>
 </body></html>"""
 
