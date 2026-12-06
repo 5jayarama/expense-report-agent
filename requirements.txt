@@ -1,0 +1,5 @@
+boto3>=1.35
+flask>=3.0
+gunicorn>=23.0
+pytest>=8.0
+ruff>=0.8
