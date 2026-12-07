@@ -260,7 +260,24 @@ def test_cannot_see_coworkers_report(db):
     assert "not found" in text_of(result)
 
 
+def test_manager_cannot_see_drafts_but_sees_submitted(db):
+    _, result, _ = run(db, [call("get_report", {"report_id": "R-1001"}), say("not found")], user="e100")
+    assert "not found" in text_of(result)                          # Sally's report is still a draft
+    _, result, _ = run(db, [call("list_team_reports", {}), say("ok")], user="e100")
+    assert [r["id"] for r in result["content"][0]["json"]["reports"]] == ["R-2001"]
+    submit(db)
+    _, result, _ = run(db, [call("list_team_reports", {}), say("ok")], user="e100")
+    assert [r["id"] for r in result["content"][0]["json"]["reports"]] == ["R-1001", "R-2001"]
+
+
+def test_employee_cannot_list_team_reports(db):
+    _, result, _ = run(db, [call("list_team_reports", {}), say("ok")], user="e101")
+    assert result["content"][0]["json"]["reports"] == []
+
+
 def test_manager_can_view_but_not_edit(db):
+    submit(db)
+    reject(db, "e100", "R-1001", "Fix it")                       # back to editable for Sally, still visible to Bob
     agent, result, _ = run(db, [call("get_report", {"report_id": "R-1001"}, "t1"),
                                 call("remove_line_item", {"report_id": "R-1001", "line_id": BAR}, "t2"),
                                 say("ok")], user="e100")

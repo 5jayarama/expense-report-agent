@@ -84,12 +84,14 @@ def approve(db, manager_id, report_id, choices):
 
 
 def reject(db, manager_id, report_id, reason):
-    """Sends the report back. The employee can fix it and resubmit."""
+    """The "Send back" button: returns the report to the employee to fix and resubmit."""
     _load_for_decision(db, manager_id, report_id)
     if not reason.strip():
-        raise DecisionError("A reason is required to reject.")
+        raise DecisionError("A reason is required to send a report back.")
     db.execute("UPDATE reports SET status = 'rejected', decided_by = ?, decision_note = ? WHERE id = ?",
                (manager_id, reason.strip()[:300], report_id))
     db.commit()
     audit("rejected", report=report_id, by=manager_id)
-    return f"Rejected {report_id}."
+    name = db.execute("SELECT e.name FROM reports r JOIN employees e ON e.id = r.employee_id WHERE r.id = ?",
+                      (report_id,)).fetchone()["name"]
+    return f"Sent back {report_id} to {name}."

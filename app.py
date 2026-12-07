@@ -109,9 +109,11 @@ def act(action):
             return jsonify(error="not found"), 404
     except DecisionError as e:
         reply = f"Error: {e}"
-    except Exception:
+    except Exception as e:
         logging.exception("request failed")
         reply = "Something went wrong talking to the AI. Please try again."
+        if not os.environ.get("FLY_APP_NAME"):   # running locally: show the real error to the developer
+            reply += f"\n\n(Local debug: {type(e).__name__}: {e})"
     return state(v, user_id, reply)
 
 
@@ -206,7 +208,7 @@ PAGE = """<!doctype html>
   <li>Type "Submit it. Add a note that the hotel was the only one near the conference." Click Confirm.
     The report goes to Bob with the AI's review.</li>
   <li>Switch to Bob. Decide whether to pay the suspicious charges, and override the hotel limit if you want.
-    Then approve or reject the report.</li>
+    Then click Approve and pay, or Send back.</li>
   <li>Switch back to Sally and type "Show me John's report." The agent can't see it.</li>
 </ol>
 </details>
@@ -235,7 +237,7 @@ const userSelect = document.getElementById('user');
 const EXAMPLES = {
   e101: ['Check my conference trip report', 'What are the expense rules?', 'List my reports'],
   e102: ['List my reports', 'What are the expense rules?'],
-  e100: ["Show me Sally's conference trip report", 'What are the expense rules?'],
+  e100: ["List my team's reports", 'What are the expense rules?'],
 };
 
 function el(tag, cls, text, parent) {
@@ -332,14 +334,14 @@ function approvalCard(r) {
   }
 
   const decide = el('div', 'decide', '', card);
-  button(decide, 'Approve', async () => {
+  button(decide, 'Approve and pay', async () => {
     const choices = {};
     for (const {it, select, reason} of rows) choices[it.line_id] = {choice: select.value || null, reason: reason.value};
     show(await post('/approve', {report_id: r.id, choices}));
   });
   const why = el('input', '', '', decide);
-  why.placeholder = 'Reason to reject';
-  button(decide, 'Reject', async () => show(await post('/reject', {report_id: r.id, reason: why.value})), 'quiet');
+  why.placeholder = 'Reason for sending back';
+  button(decide, 'Send back', async () => show(await post('/reject', {report_id: r.id, reason: why.value})), 'quiet');
   return card;
 }
 
